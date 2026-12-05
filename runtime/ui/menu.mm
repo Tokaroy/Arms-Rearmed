@@ -606,6 +606,36 @@ static void tab_cosmetics(void) {
     opt_end();
 }
 
+// LAN Play: the game's Local mode between PCs (runtime/services/lan.c reads these when Local starts)
+extern "C" const char *lan_self_address(void);
+static void tab_lan(void) {
+    opt_begin("##lan", ImGui::GetFontSize() / 34);
+    opt_section("Local play on your network");
+    static const char *const modes[] = {"Automatic", "At an address", "Off"};
+    opt_choice("Find lobbies", &g_settings.lan_mode, modes, 3, LAN_AUTO,
+               "How the game's Local mode finds other PCs' lobbies. Automatic: lobbies on this network show up by "
+               "themselves. At an address: only the host at the address below (when automatic doesn't find it: some "
+               "Wi-Fi keeps devices apart, or a VPN such as Tailscale or ZeroTier). Off: Local says local play is off. "
+               "Applies the next time you open Local.");
+    if (g_settings.lan_mode == LAN_OFF) opt_disable_next();
+    opt_text("The other PC's address", g_settings.lan_peer, sizeof g_settings.lan_peer,
+             g_settings.lan_mode == LAN_DIRECT ? "192.168.1.20" : "optional",
+             "The hosting PC's address on the network (its own LAN Play page shows it). Several: separate them with "
+             "spaces. With Automatic it's optional: those PCs are asked too.");
+    if (g_settings.lan_mode == LAN_OFF) opt_disable_next();
+    opt_text("This PC's address", g_settings.lan_address, sizeof g_settings.lan_address, "automatic",
+             "Leave it empty (automatic) unless this PC has several networks (a VPN, a second adapter): then the "
+             "address on the network the other PCs share.");
+    static double at = -10;
+    static char shown[48];
+    if (ImGui::GetTime() - at > 3) at = ImGui::GetTime(), snprintf(shown, sizeof shown, "%s", lan_self_address());
+    opt_action("This PC on the network", shown,
+               "What the other player enters as the other PC's address when this PC hosts. Every PC needs the same "
+               "version of ARMS, and Windows Firewall must let the game in (the launcher's LAN PLAY page can add "
+               "that).");
+    opt_end();
+}
+
 static void tab_audio(void) {
     opt_begin("##audio", ImGui::GetFontSize() / 34);
     opt_section("Sound");
@@ -809,10 +839,10 @@ static void tabs_body(float scale, bool in_game, void (*prelaunch)(float)) {
     int ntabs = 0;
     if (prelaunch) tabs[ntabs++] = {"Prelaunch", -1, true};
     static const char *names[] = {"Video", "Audio", "Save Editor", "Randomizer", "Warp", "Cheats", "Gameplay",
-                                  "Cosmetics", "Controls", "Quit"};
-    // ARMS: Controls, Video, Audio, Quit (the other pages were Link's Awakening's: save editor, randomizer, warp,
+                                  "Cosmetics", "Controls", "Quit", "LAN Play"};
+    // ARMS: Controls, Video, Audio, LAN Play, Quit (the other pages were Link's Awakening's: save editor, randomizer, warp,
     // cheats, gameplay, cosmetics; their ids stay for the test hooks)
-    static const int order[] = {8, 0, 1, 9};
+    static const int order[] = {8, 0, 1, 10, 9};
     for (int i : order)  // (Quit: in game only - the start screen has its own QUIT, and an eleventh tab cut names short)
         if (i != 9 || !prelaunch) tabs[ntabs++] = {names[i], i, in_game || (i != 2 && i != 4 && i != 5)};
     int cur = 0;  // g_tab / g_tab_request hold ids
@@ -928,6 +958,7 @@ static void tabs_body(float scale, bool in_game, void (*prelaunch)(float)) {
                 case 7: tab_cosmetics(); break;
                 case 8: controls_tab_draw(scale); break;
                 case 9: tab_quit(scale, in_game); break;
+                case 10: tab_lan(); break;
                 }
                 static const char *scroll_test = getenv("LARECOMP_MENU_SCROLL");  // test hook: page scroll, 0..1
                 if (scroll_test) ImGui::SetScrollY(ImGui::GetScrollMaxY() * (float)atof(scroll_test));

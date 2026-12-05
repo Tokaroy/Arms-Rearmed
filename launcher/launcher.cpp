@@ -38,7 +38,10 @@
 #include "imgui_impl_sdlrenderer3.h"
 
 #ifdef _WIN32
+#include <winsock2.h>  // (before windows.h: this PC's address for local play, page_lan)
+#include <ws2tcpip.h>
 #include <windows.h>
+#include <shellapi.h>
 #endif
 
 // ================================================================== palette
@@ -185,6 +188,8 @@ static const Choice k_render[] = {{"Match display", "match"}, {"1x (1080p)", "1x
                                   {"50% of the display", "50%"}, {"Auto (this GPU's default)", "auto"}};
 static const Choice k_upscaler[] = {{"Auto", "auto"}, {"AMD FSR 1 (sharp)", "fsr1"}, {"Bilinear (soft)", "bilinear"}};
 static const Choice k_aa[] = {{"Off", "off"}, {"SMAA", "smaa"}, {"FSR 3 (experimental)", "fsr3"}};
+static const Choice k_lan[] = {{"On this network (automatic)", "auto"}, {"At the other PC's address", "direct"},
+                               {"Off", "off"}};
 static const Choice k_aspect[] = {{"Original 16:9 (bars on wider screens)", "original"}, {"Stretch to the window", "unlocked"}};
 static int choice_index(const Choice *c, int n, const std::string &v) {
     for (int i = 0; i < n; i++) if (v == c[i].value) return i;
@@ -211,6 +216,8 @@ static void list_modes(void) {
 
 static int s_mode, s_size, s_render, s_upscaler, s_aa, s_aspect;
 static bool s_show_fps, s_rumble, s_bg_input;
+static int s_lan;
+static char s_lan_peer[128], s_lan_addr[64];
 static float s_volume = 1.0f;
 
 static void settings_from_ini(void) {
@@ -228,6 +235,10 @@ static void settings_from_ini(void) {
     s_rumble = atoi(I.get("rumble", "1").c_str()) != 0;
     s_bg_input = atoi(I.get("background_input", "0").c_str()) != 0;
     s_volume = (float)atof(I.get("volume", "1.0").c_str());
+    s_lan = choice_index(k_lan, IM_ARRAYSIZE(k_lan), I.get("lan_play", "auto"));
+    snprintf(s_lan_peer, sizeof s_lan_peer, "%s", I.get("lan_peer", "").c_str());
+    std::string a = I.get("lan_address", "auto");
+    snprintf(s_lan_addr, sizeof s_lan_addr, "%s", a == "auto" ? "" : a.c_str());
 }
 static bool settings_to_ini(void) {
     Ini &I = g_settings_ini;
@@ -245,6 +256,9 @@ static bool settings_to_ini(void) {
     char v[32];
     snprintf(v, sizeof v, "%.2f", s_volume);
     I.set("volume", v);
+    I.set("lan_play", k_lan[s_lan].value);
+    I.set("lan_peer", s_lan_peer);
+    I.set("lan_address", s_lan_addr[0] ? s_lan_addr : "auto");
     return I.save("ARMS Rearmed settings (the launcher and the in-game menu)");
 }
 
@@ -1133,6 +1147,100 @@ static void page_graphics(void) {
     ImGui::Checkbox("##bg", &s_bg_input);
 }
 
+// ---- LAN play: the game's Local mode between PCs (runtime/services/lan.c reads these settings)
+// This PC's address on the network: the one its packets to dest leave from (no packet is sent)
+static std::string lan_route_from(const char *dest) {
+#ifdef _WIN32
+    static bool wsa;
+    if (!wsa) { WSADATA w; wsa = WSAStartup(MAKEWORD(2, 2), &w) == 0; }
+    SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) return "";
+    sockaddr_in a = {}, me = {};
+    a.sin_family = AF_INET, a.sin_port = htons(9);
+    std::string r;
+    int l = sizeof me;
+    if (inet_pton(AF_INET, dest, &a.sin_addr) == 1 && connect(s, (sockaddr *)&a, sizeof a) == 0 &&
+        getsockname(s, (sockaddr *)&me, &l) == 0) {
+        char buf[32];
+        if (inet_ntop(AF_INET, &me.sin_addr, buf, sizeof buf)) r = buf;
+    }
+    closesocket(s);
+    return r;
+#else
+    (void)dest;
+    return "";
+#endif
+}
+// Windows Firewall: an inbound rule for the game (private networks), added as administrator (Windows asks)
+static bool lan_firewall_rule(void) {
+#ifdef _WIN32
+    std::string exe = g_release ? g_exe_dir + "armsrecomp.exe" : g_root + "build\\armsrecomp.exe";
+    std::string args = "/c netsh advfirewall firewall delete rule name=\"ARMS Rearmed (local play)\" >nul & "
+                       "netsh advfirewall firewall add rule name=\"ARMS Rearmed (local play)\" dir=in action=allow "
+                       "enable=yes profile=private,domain program=\"" + exe + "\"";
+    SHELLEXECUTEINFOA sei = {};
+    sei.cbSize = sizeof sei;
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+    sei.lpVerb = "runas";
+    sei.lpFile = "cmd.exe";
+    sei.lpParameters = args.c_str();
+    sei.nShow = SW_HIDE;
+    if (!ShellExecuteExA(&sei)) return false;
+    if (sei.hProcess) {
+        WaitForSingleObject(sei.hProcess, 15000);
+        DWORD code = 1;
+        GetExitCodeProcess(sei.hProcess, &code);
+        CloseHandle(sei.hProcess);
+        return code == 0;
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+static void page_lan(void) {
+    heading("LOCAL PLAY ON YOUR NETWORK");
+    float lw = 250 * g_scale, cw = 420 * g_scale;
+    hint("ARMS's Local mode, between PCs on the same network (as Switches play in local wireless). One player "
+         "chooses Local, then Create Lobby; the others choose Local and pick that lobby from the list. Every PC "
+         "needs the same version of ARMS.");
+    ImGui::Spacing();
+    row_label("Find lobbies", lw);
+    ImGui::SetNextItemWidth(cw);
+    combo("##lan", &s_lan, k_lan, IM_ARRAYSIZE(k_lan));
+    ImGui::BeginDisabled(s_lan == 2);
+    row_label("The other PC's address", lw);
+    ImGui::SetNextItemWidth(cw);
+    ImGui::InputTextWithHint("##lanpeer", s_lan == 1 ? "the host's address, like 192.168.1.20" : "optional",
+                             s_lan_peer, sizeof s_lan_peer, ImGuiInputTextFlags_CharsNoBlank);
+    row_label("This PC's address", lw);
+    ImGui::SetNextItemWidth(cw);
+    ImGui::InputTextWithHint("##lanaddr", "automatic", s_lan_addr, sizeof s_lan_addr, ImGuiInputTextFlags_CharsNoBlank);
+    static std::string found;
+    static double found_at = -10;
+    if (ImGui::GetTime() - found_at > 5) {  // (checked every few seconds: the network may change)
+        found_at = ImGui::GetTime();
+        found = s_lan_addr[0] ? s_lan_addr : lan_route_from(s_lan_peer[0] ? s_lan_peer : "10.254.254.254");
+    }
+    row_label("", lw);
+    if (found.empty()) ImGui::TextColored(V(C_PINK), "No network found.");
+    else ImGui::TextColored(V(C_LIME), "This PC is %s on the network", found.c_str());
+    ImGui::EndDisabled();
+    hint("Automatic: lobbies on this network show up by themselves. If they don't (some Wi-Fi keeps devices apart; "
+         "a VPN such as Tailscale or ZeroTier), the joining player enters the host's address above, the one the "
+         "host's launcher shows here. This PC's address: leave it automatic unless this PC has several networks.");
+    ImGui::Spacing();
+    heading("FIREWALL", C_CYAN);
+    if (ImGui::Button("Allow ARMS Rearmed through Windows Firewall")) {
+        flash(lan_firewall_rule() ? "Windows Firewall now lets other PCs on private networks reach the game."
+                                  : "The firewall rule wasn't added (administrator rights were declined?).");
+    }
+    hint("Windows asks to allow the game the first time a lobby opens, and in fullscreen that question can hide "
+         "behind the game. This button adds the rule now (Windows asks for administrator rights). It is for private "
+         "networks: set your home network to Private in Windows' network settings. Ports: 41452 (UDP and TCP) for "
+         "lobbies, 12345 (UDP) for the game itself.");
+}
+
 static void controls_table(const char *id, const char *const (*rows)[2], int n) {
     if (ImGui::BeginTable(id, 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("action", ImGuiTableColumnFlags_WidthStretch, 1.0f);
@@ -1365,9 +1473,9 @@ int main(int argc, char **argv) {
     ImGui_ImplSDL3_InitForSDLRenderer(win, ren);
     ImGui_ImplSDLRenderer3_Init(ren);
 
-    static const char *const tabs[] = {"PLAY", "GAME FILES", "GRAPHICS", "CONTROLS", "ABOUT"};
+    static const char *const tabs[] = {"PLAY", "GAME FILES", "GRAPHICS", "CONTROLS", "LAN PLAY", "ABOUT"};
     int tab = g_status.built && g_status.extracted ? 0 : 1;
-    if (getenv("ARMS_LAUNCHER_TAB")) tab = std::clamp(atoi(getenv("ARMS_LAUNCHER_TAB")), 0, 4);
+    if (getenv("ARMS_LAUNCHER_TAB")) tab = std::clamp(atoi(getenv("ARMS_LAUNCHER_TAB")), 0, 5);
     bool quit = false, was_running = false;
     uint64_t last_status = 0;
     int exit_code = 0;
@@ -1452,7 +1560,7 @@ int main(int argc, char **argv) {
         // tabs: slanted buttons under the header
         float tx = 40 * g_scale, ty = 22 * g_scale + hh + 18 * g_scale, th = 44 * g_scale;
         ImDrawList *dl = ImGui::GetWindowDrawList();
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < IM_ARRAYSIZE(tabs); i++) {
             ImVec2 ts = f_body->CalcTextSizeA(f_body->FontSize, FLT_MAX, 0, tabs[i]);
             float tw = ts.x + 54 * g_scale;
             ImGui::SetCursorScreenPos(ImVec2(tx, ty));
@@ -1480,6 +1588,7 @@ int main(int argc, char **argv) {
         case 1: page_setup(win); break;
         case 2: page_graphics(); break;
         case 3: page_controls(); break;
+        case 4: page_lan(); break;
         default: page_about(); break;
         }
         ImGui::EndChild();

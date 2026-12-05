@@ -224,6 +224,9 @@ void settings_load(void) {
         else if (!strcmp(key, "livesplit")) g_settings.livesplit = atoi(val) != 0;
         else if (!strcmp(key, "rando_options")) strlcpy(g_settings.rando_options, val, sizeof g_settings.rando_options);
         else if (!strcmp(key, "livesplit_host")) strlcpy(g_settings.livesplit_host, val, sizeof g_settings.livesplit_host);
+        else if (!strcmp(key, "lan_play")) g_settings.lan_mode = !strcmp(val, "direct") ? LAN_DIRECT : !strcmp(val, "off") ? LAN_OFF : LAN_AUTO;
+        else if (!strcmp(key, "lan_peer")) strlcpy(g_settings.lan_peer, val, sizeof g_settings.lan_peer);
+        else if (!strcmp(key, "lan_address")) strlcpy(g_settings.lan_address, strcmp(val, "auto") ? val : "", sizeof g_settings.lan_address);
         else if (!strcmp(key, "tunic")) col_parse(&g_settings.tunic, val);  // (colour rows: runtime/cosmetic_colour.c)
         else if (!strcmp(key, "hearts")) col_parse(&g_settings.hearts, val);
         else if (!strcmp(key, "hair")) col_parse(&g_settings.hair, val);
@@ -299,6 +302,9 @@ void settings_save(void) {
     fprintf(f, "timer_position = %s\n", g_settings.timer_pos == TIMER_POS_RIGHT ? "right" : "left");
     fprintf(f, "timer = %d\nlivesplit = %d\nlivesplit_host = %s\n", g_settings.timer, g_settings.livesplit,
             g_settings.livesplit_host);
+    fprintf(f, "lan_play = %s\nlan_peer = %s\nlan_address = %s\n",
+            g_settings.lan_mode == LAN_DIRECT ? "direct" : g_settings.lan_mode == LAN_OFF ? "off" : "auto", g_settings.lan_peer,
+            g_settings.lan_address[0] ? g_settings.lan_address : "auto");
     static const struct { const char *key; const CosColour *c; } cols[] = {
         {"tunic", &g_settings.tunic}, {"hearts", &g_settings.hearts}, {"hair", &g_settings.hair},
         {"shield", &g_settings.shield}, {"skin", &g_settings.skin},

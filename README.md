@@ -11,8 +11,8 @@ runtime takes the console's place (graphics through Vulkan, audio, input, files,
 controller input: Grand Prix, Versus (Fight, Team Fight, V-Ball, Hoops, Skillshot, Hedlok Scramble, 1-on-100,
 ARMS Test), Training, and the Badges, Gallery, Replays, Dashboard and Get ARMS screens. Shaders are prepared before
 the game appears (a few seconds; about 12 s the first time after an install), so there is no stutter while it
-starts and no model shows up late. Online play, local wireless, the web manual and the eShop aren't available: the
-game says so and stays in its menus. Details: [docs/CHANGES.md](docs/CHANGES.md).
+starts and no model shows up late. **Local** (the Switch's local wireless) works between PCs on the same network, see
+below. Online play, the web manual and the eShop aren't available: the game says so and stays in its menus. Details: [docs/CHANGES.md](docs/CHANGES.md).
 
 No game files are included or ever committed, and the releases hold no game code: the game code is recompiled from
 your own copy on your own PC. You need your own legally obtained copy of the game, its 5.5.1 or 5.4.0 update and the keys from
@@ -100,6 +100,68 @@ has a row per player under **Players**: left / right gives that player another c
 it). Arrange them there before choosing 2P to 4P and the game keeps that order. **Identify controllers** makes each
 one vibrate, and **Controller names** lets you name each controller ("Sam", "Blue Pro Controller"), shown in the
 Players rows and on screen.
+
+## Local play between PCs (LAN)
+
+The game's own **Local** mode (on the Switch: local wireless between consoles) works between PCs on the same
+network. Each PC runs its own copy of ARMS Rearmed, and each player fights full-screen on their own PC. Up to 8 PCs
+can join one lobby, each with one or two players, as on the console.
+
+**Before the first game (on every PC)**
+
+1. Install ARMS Rearmed with the **same ARMS update** on every PC (all 5.5.1 or all 5.4.0). A PC with a different
+   version can't see or join the lobby.
+2. Connect the PCs to the same network (the same router, by cable or Wi-Fi).
+3. Make that network **Private** in Windows: Settings → Network & internet → your Wi-Fi or Ethernet → Network
+   profile type → **Private**. On a Public network, Windows blocks other PCs.
+4. Let the game through Windows Firewall. In the launcher (`armslauncher.exe`), open the **LAN PLAY** page and click
+   **Allow ARMS Rearmed through Windows Firewall**, then say Yes when Windows asks for administrator rights. (Without
+   this, Windows asks the first time a lobby opens, and in fullscreen that question can hide behind the game.)
+   With RecompLauncher, run `armslauncher.exe` from the game's folder once to use the button, or answer Windows'
+   question when it appears.
+
+**Playing**
+
+1. **Host:** start the game, choose **Local** in the main menu, then **Create Lobby** and set up the lobby as on
+   the console.
+2. **Everyone else:** start the game and choose **Local**. The host's lobby appears in the list after a moment: pick
+   it to join.
+3. Fight. The host chooses the modes, as on the console. To leave, back out of the lobby. If the host leaves or its
+   game closes, the others are told and return to the menu.
+
+**If the lobby doesn't show up**
+
+Some networks don't let PCs find each other by themselves: Wi-Fi with "client isolation" or a guest network, two PCs
+on different networks, or a VPN such as [Tailscale](https://tailscale.com) or [ZeroTier](https://www.zerotier.com)
+(for friends who aren't at the same place). Then the joining PC connects by the host's address instead:
+
+1. On the **host's** PC, find its address: the launcher's **LAN PLAY** page shows "This PC is 192.168.1.20 on the
+   network", and the in-game menu (Esc or F1) shows it on the **LAN Play** tab as **This PC on the network**.
+2. On the **joining** PC, set **Find lobbies** to **At the other PC's address** (in game: **At an address**), and
+   enter the host's address as **The other PC's address**. Several hosts: separate their addresses with spaces.
+3. Choose **Local** again: the host's lobby is in the list.
+
+**The settings.** The same three settings are in the launcher's **LAN PLAY** page and on the in-game menu's
+**LAN Play** tab. Changes in game take effect the next time you open Local.
+
+| Setting | What it does |
+|---|---|
+| **Find lobbies** | **Automatic** (the default): lobbies on this network show up by themselves. **At the other PC's address**: only the host at the address you enter. **Off**: no local play (as a Switch in airplane mode). RecompLauncher's game page has this choice too (**LAN play**). |
+| **The other PC's address** | The host's address, like `192.168.1.20`. Needed with "At the other PC's address". With Automatic it's optional: that PC is also asked for its lobbies. |
+| **This PC's address** | Leave it empty (automatic). Set it only if this PC has several networks (a VPN and Wi-Fi, two adapters): then enter this PC's address on the network the other PCs share, such as its Tailscale address. |
+
+**Still not working?**
+
+- Check that both PCs have the **same ARMS version** and that the firewall rule is there (click the launcher's
+  button again: it replaces the rule).
+- Check that the network is **Private** on both PCs.
+- Third-party antivirus firewalls (Norton, Bitdefender, and others) need ARMS Rearmed (`armsrecomp.exe`) allowed
+  as well.
+- For routers, VPN access lists or other firewalls, the ports are **41452 (UDP and TCP)** for finding and joining
+  lobbies and **12345 (UDP)** for the fights.
+- The log (`armsrecomp.log` next to the game) has a `[lan]` line for each PC that joins or leaves.
+
+Online play (Nintendo's servers) isn't available: this is Local only, between PCs that can reach each other.
 
 ## Making a release
 

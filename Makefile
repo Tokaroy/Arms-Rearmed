@@ -12,7 +12,7 @@ PY       := .venv/Scripts/python.exe
 
 # The release's version (its zip's name, the log's [info] line). RELEASE=1: the build `make dist` ships (no console
 # window - the log goes to armsrecomp.log next to the exe - no debug info, the original icon, DEPS' LGPL FFmpeg).
-VERSION  := 0.1.5
+VERSION  := 0.1.6
 RELEASE  ?=
 DEPS     ?=
 
@@ -149,7 +149,7 @@ $(B)/launcher/launcher.o: launcher/launcher.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 $(LAUNCHER): $(B)/launcher/launcher.o $(LAUNCHER_IMGUI) $(ICON_RES) $(if $(ICON_SRC),$(B)/icon.png)
-	$(CXX) -o $@ $(filter %.o,$^) -fuse-ld=lld -mwindows -lSDL3 $(if $(RELEASE),-Wl$(comma)--strip-debug)
+	$(CXX) -o $@ $(filter %.o,$^) -fuse-ld=lld -mwindows -lSDL3 -lws2_32 $(if $(RELEASE),-Wl$(comma)--strip-debug)
 launcher: $(LAUNCHER)
 all: $(LAUNCHER)
 

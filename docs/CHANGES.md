@@ -356,6 +356,46 @@ mode on the 3D scene only. DLSS would need the same inputs plus NVIDIA's closed 
   frames of each second). `LARECOMP_WINDOW_SHOT` now takes the first frame at or after its number (a frame the render
   queue skipped had no shot).
 
+## Local play between PCs: the game's Local mode over the network (2026-12-03)
+
+ARMS's **Local** mode is the Switch's local wireless (`nn::ldn`: one console opens a network, the others scan and
+join it) carrying the game's own netcode (Nintendo's Pia library, statically linked: UDP over `nn::socket`, port
+12345). Before, `ldn` said local communication was off and `bsd` refused every socket. Now (`runtime/services/lan.c`,
+replacing those stubs in `net.c`):
+
+- **`ldn` over the PCs' network.** A lobby is the host's: other PCs find it with a UDP request to port 41452 (a
+  broadcast on this network - 255.255.255.255 and the /24's - and / or sent to the addresses in `lan_peer`), answered
+  with its NetworkInfo; they join over TCP on the same port (JOIN: name, local communication version, address; the
+  host answers with the NetworkInfo, or REJECT: full, other version, accept policy). The host keeps the node list
+  (node 0 itself, a node per PC) and sends every change - players in and out, SetAdvertiseData - to every PC; the
+  stations signal the game's state change events and keep GetNetworkInfoLatestUpdate's per-node changes. A PC's
+  "local wireless" address is its address on the network (no virtual 169.254 network: the game's netcode talks to
+  the other PCs directly). State machine, NetworkInfo / NodeInfo / ScanFilter layouts and command arguments as
+  switchbrew's libnx documents them (`ldn.h`, `ldn.c`); the wire format between PCs is this project's own.
+  Connection lost (the host's process gone): the station goes back to Station with SignalLost, the game leaves.
+- **`bsd`: host sockets.** IPv4 TCP / UDP on Winsock, non-blocking underneath; a blocking call waits in slices (a
+  socket closed by another thread ends it). The guest side: sockaddr with FreeBSD's length byte, FreeBSD option
+  numbers and message flags - but **errno values and fcntl's O_NONBLOCK (0x800) are Linux's**: Pia's receive maps
+  errno 11 to "nothing yet" and anything it doesn't know to 0x10C08, its invalid state - with FreeBSD's EAGAIN (35)
+  every lobby ended ~100 ms after it opened (Pia's receive request failed; the game's session monitor saw it and
+  tore the scene down; found with `LARECOMP_FNPROF_BT` and the monitor's fields). Windows specifics: a refused
+  datagram doesn't fail the next receive (`SIO_UDP_CONNRESET` off), a datagram cut to the buffer returns what fit.
+  A UDP broadcast on the lobby's network (the game's: `MakeBroadcastAddress`) is sent to each other PC in the lobby
+  instead - broadcasts don't cross Wi-Fi isolation or VPNs, and don't exist on loopback.
+- **SetAdvertiseData before CreateNetwork** (the game sets the lobby's rules first) is kept by CreateNetwork.
+- **Settings** (`larecomp.ini`): `lan_play = auto | direct | off`, `lan_peer` (the other PC's address; several:
+  spaces), `lan_address` (this PC's; `auto`: the way to `lan_peer`, else the default route's, else the first address
+  that isn't loopback). Given an address, the game's sockets bind to it (a bind to any address becomes it) - for a
+  PC with several networks, and for two copies on one PC. In the launcher's **LAN PLAY** page (with this PC's
+  address, and a button that adds a Windows Firewall rule for `armsrecomp.exe` on private networks through an
+  elevated `netsh`), the in-game menu's **LAN Play** tab, and RecompLauncher (the mode: it has no text fields).
+- Tested with two copies on this PC (`LARECOMP_LAN_ADDRESS=127.0.0.2` / `127.0.0.3`, the second with its own data
+  folder: a junction to `extracted/`, its own `save/` and `larecomp.ini`): the lobby list, joining, a whole Party
+  fight between them (each in its own view, both 60 fps, ~5000 datagrams each way), leaving, the host closing the
+  lobby (the game tells the stations itself), the host's process killed (the station sees the connection lost).
+  Broadcast discovery on the real network address (192.168.1.x) too. Not tested: two physical PCs.
+- `LARECOMP_LAN_LOG=1`: every `bsd` call (arguments, result, addresses) and `ldn` command, timed.
+
 What this project changed relative to [LAS Recomp](https://github.com/peiikai/LASRecomp) (its recompiler and Switch
 runtime), why, and where. It also lists the debugging switches, the test routes, the known gaps and the next steps.
 It started as DOAX3 Recomp (the sections from "Project setup" to "Test routes" are that work, which MUA3 inherits:

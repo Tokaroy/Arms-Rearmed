@@ -384,6 +384,35 @@
       "defaults": {
         "background_input": "0"
       }
+    },
+    {
+      "id": "lan_play",
+      "label": "Local play over the network",
+      "group": "LAN play",
+      "help": "ARMS's Local mode between PCs on the same network: one player picks Local, then Create Lobby; the others pick Local and join it. Automatic finds lobbies on this network. At an address joins only the host whose address is set in the game's menu (Esc, LAN Play) - for Wi-Fi that keeps devices apart, or a VPN. Every PC needs the same version of ARMS.",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "lan_play": "auto"
+          }
+        },
+        {
+          "label": "At an address (set in game)",
+          "set": {
+            "lan_play": "direct"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "lan_play": "off"
+          }
+        }
+      ],
+      "defaults": {
+        "lan_play": "auto"
+      }
     }
   ],
   "saves": [

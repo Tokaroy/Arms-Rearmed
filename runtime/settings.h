@@ -17,6 +17,9 @@ enum { AA_OFF = 0, AA_SMAA = 1, AA_FSR3 = 2 /* AMD FSR 3 native AA, the 3D scene
 // a fight's 1600x900, 560x315 per view in 4-player split screen); FULL keeps it at the highest (the timing it reads
 // says the GPU is quick - runtime/nvn/vulkan/exec.c CMD_REPORT_COUNTER). AUTO: full, except on an integrated GPU.
 enum { DETAIL_AUTO = 0, DETAIL_FULL = 1, DETAIL_GAME = 2 };
+// The game's Local mode between PCs (runtime/services/lan.c): lobbies found on this network (a broadcast, and lan_peer
+// too when set), only at the addresses in lan_peer, or not at all (Local says local play is off)
+enum { LAN_AUTO = 0, LAN_DIRECT = 1, LAN_OFF = 2 };
 bool settings_full_detail(void);
 enum { PROMPTS_AUTO = 0, PROMPTS_NINTENDO = 1, PROMPTS_XBOX = 2, PROMPTS_PLAYSTATION = 3 };
 // Which face button confirms in our own menus (runtime/ui/pad_nav.mm); the game's input is never affected
@@ -91,6 +94,9 @@ typedef struct {
     int timer_pos;         // TIMER_POS_*: which bottom corner it sits in
     bool livesplit;        // drive LiveSplit (its Server component) over TCP: start, splits, game time
     char livesplit_host[64];  // host:port of the LiveSplit Server ("localhost:16834")
+    int lan_mode;          // LAN_*: how Local finds the other PCs' lobbies
+    char lan_peer[128];    // the other PC's address ("192.168.1.20"; several: separated by spaces or commas)
+    char lan_address[64];  // this PC's address for local play (empty: found from the network)
     char rando_seed[128];  // active randomizer seed (rando/<name>/), empty = vanilla
     char rando_options[48];  // the Randomizer tab's New seed options: a seed ID without its random part (empty = defaults)
 } Settings;
